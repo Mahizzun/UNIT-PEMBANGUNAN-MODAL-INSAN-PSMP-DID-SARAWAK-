@@ -1,0 +1,391 @@
+import React, { useState, useEffect } from "react";
+
+// TNA Digital - Single-file React App (Tailwind CSS assumed)
+// Default export: App component
+// Features:
+// - Mock login (no real auth)
+// - Pegawai: isi borang TNA (Training Needs Analysis)
+// - Dashboard: senarai TNA yang dihantar
+// - Admin: lulus / tolak, tambah nota
+// - Export CSV, simpan ke localStorage
+// How to run: create a React project (Vite or CRA), add Tailwind, paste this file as App.jsx and import in main entry.
+
+function uid() {
+  return Math.random().toString(36).slice(2, 9);
+}
+
+const sampleCompetencies = [
+  "Komunikasi",
+  "Pengurusan Masa",
+  "Pengurusan Projek",
+  "Keselamatan & Kawalan",
+  "Perundangan / Polisi",
+];
+
+function saveToStorage(key, data) {
+  localStorage.setItem(key, JSON.stringify(data));
+}
+function loadFromStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function useStorage(key, initial) {
+  const [state, setState] = useState(() => loadFromStorage(key, initial));
+  useEffect(() => saveToStorage(key, state), [key, state]);
+  return [state, setState];
+}
+
+function Login({ onLogin }) {
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("pegawai");
+  return (
+    <div className="max-w-2xl mx-auto mt-12 p-6 bg-white rounded-2xl shadow">
+      <h1 className="text-2xl font-semibold mb-4">Sistem TNA - Login Ringkas</h1>
+      <p className="text-sm text-gray-600 mb-4">Pilih peranan untuk demo: <span className="font-medium">Pegawai</span> / <span className="font-medium">Jurulatih (admin)</span></p>
+      <div className="space-y-3">
+        <input
+          className="w-full p-2 border rounded"
+          placeholder="Nama penuh"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <select className="w-full p-2 border rounded" value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="pegawai">Pegawai</option>
+          <option value="admin">Jurulatih / Admin</option>
+        </select>
+        <div className="flex justify-end">
+          <button
+            onClick={() => onLogin({ id: uid(), name: name || "Pegawai Demo", role })}
+            className="px-4 py-2 bg-blue-600 text-white rounded"
+          >
+            Mulakan
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TNAForm({ user, onSubmit }) {
+  const [position, setPosition] = useState("");
+  const [division, setDivision] = useState("");
+  const [competencies, setCompetencies] = useState(
+    sampleCompetencies.map((c) => ({ name: c, need: 0 }))
+  );
+  const [otherNeeds, setOtherNeeds] = useState("");
+
+  function toggleCompetency(index, value) {
+    const copy = [...competencies];
+    copy[index].need = value;
+    setCompetencies(copy);
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const payload = {
+      id: uid(),
+      submittedBy: user,
+      position,
+      division,
+      competencies,
+      otherNeeds,
+      status: "Draf",
+      createdAt: new Date().toISOString(),
+      log: [],
+    };
+    onSubmit(payload);
+    // reset form
+    setPosition("");
+    setDivision("");
+    setOtherNeeds("");
+    setCompetencies(sampleCompetencies.map((c) => ({ name: c, need: 0 })));
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="bg-white p-6 rounded-2xl shadow max-w-3xl mx-auto mt-6">
+      <h2 className="text-xl font-semibold mb-4">Borang TNA - Isi Keperluan Latihan</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <input value={position} onChange={(e) => setPosition(e.target.value)} placeholder="Jawatan" className="p-2 border rounded" />
+        <input value={division} onChange={(e) => setDivision(e.target.value)} placeholder="Bahagian/Unit" className="p-2 border rounded" />
+      </div>
+      <div className="mt-4">
+        <h3 className="font-medium">Penilaian Kompetensi (0 = Tiada, 1 = Perlu, 2 = Sangat Perlu)</h3>
+        <div className="space-y-2 mt-2">
+          {competencies.map((c, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <div className="w-48">{c.name}</div>
+              <div className="flex gap-2">
+                {[0,1,2].map((v) => (
+                  <label key={v} className={`p-2 border rounded cursor-pointer ${c.need===v? 'bg-gray-100':''}`}>
+                    <input type="radio" name={`comp-${i}`} checked={c.need===v} onChange={() => toggleCompetency(i, v)} className="mr-1" />{v}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mt-4">
+        <label className="block mb-1">Keperluan atau cadangan lain</label>
+        <textarea value={otherNeeds} onChange={(e) => setOtherNeeds(e.target.value)} rows={4} className="w-full p-2 border rounded" placeholder="Nyatakan jenis kursus, justifikasi, tarikh cadangan, atau penceramah..." />
+      </div>
+      <div className="flex justify-end mt-4">
+        <button type="submit" className="px-4 py-2 bg-green-600 text-white rounded">Hantar TNA</button>
+      </div>
+    </form>
+  );
+}
+
+function TNAList({ items, onView, onExport }) {
+  return (
+    <div className="bg-white p-4 rounded-2xl shadow mt-6">
+      <div className="flex justify-between items-center mb-3">
+        <h3 className="text-lg font-semibold">Senarai TNA</h3>
+        <div className="flex gap-2">
+          <button onClick={() => onExport(items)} className="px-3 py-1 border rounded">Export CSV</button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm table-auto">
+          <thead>
+            <tr className="text-left">
+              <th className="p-2">ID</th>
+              <th className="p-2">Pegawai</th>
+              <th className="p-2">Jawatan</th>
+              <th className="p-2">Bahagian</th>
+              <th className="p-2">Tarikh</th>
+              <th className="p-2">Status</th>
+              <th className="p-2">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.length === 0 && (
+              <tr><td colSpan={7} className="p-4 text-gray-500">Tiada rekod</td></tr>
+            )}
+            {items.map((it) => (
+              <tr key={it.id} className="border-t">
+                <td className="p-2">{it.id}</td>
+                <td className="p-2">{it.submittedBy.name}</td>
+                <td className="p-2">{it.position}</td>
+                <td className="p-2">{it.division}</td>
+                <td className="p-2">{new Date(it.createdAt).toLocaleString()}</td>
+                <td className="p-2">{it.status}</td>
+                <td className="p-2">
+                  <button onClick={() => onView(it)} className="px-2 py-1 border rounded text-sm">Lihat</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AdminPanel({ item, onUpdate }) {
+  const [note, setNote] = useState("");
+  if (!item) return null;
+
+  function changeStatus(status) {
+    const updated = { ...item, status };
+    updated.log = [...(updated.log||[]), { at: new Date().toISOString(), by: 'admin', note }];
+    onUpdate(updated);
+    setNote("");
+  }
+
+  return (
+    <div className="bg-white p-4 rounded-2xl shadow mt-4">
+      <h4 className="font-semibold">Panel Admin: {item.id}</h4>
+      <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <div className="text-sm text-gray-600">Pegawai</div>
+          <div className="font-medium">{item.submittedBy.name}</div>
+        </div>
+        <div>
+          <div className="text-sm text-gray-600">Jawatan</div>
+          <div className="font-medium">{item.position}</div>
+        </div>
+      </div>
+      <div className="mt-3">
+        <label className="block mb-1">Nota / Ulasan</label>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} className="w-full p-2 border rounded" rows={3}></textarea>
+      </div>
+      <div className="flex gap-2 justify-end mt-3">
+        <button onClick={() => changeStatus('Diluluskan')} className="px-3 py-1 bg-blue-600 text-white rounded">Lulus</button>
+        <button onClick={() => changeStatus('Ditolak')} className="px-3 py-1 bg-red-600 text-white rounded">Tolak</button>
+      </div>
+      <div className="mt-4">
+        <h5 className="font-medium">Log</h5>
+        <ul className="text-sm mt-2">
+          {(item.log||[]).map((l, i) => (
+            <li key={i} className="border rounded p-2 mb-2">
+              <div className="text-xs text-gray-500">{new Date(l.at).toLocaleString()}</div>
+              <div>{l.by}: {l.note}</div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function ViewModal({ item, onClose }) {
+  if (!item) return null;
+  return (
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl p-6 w-full max-w-2xl">
+        <div className="flex justify-between items-start">
+          <h3 className="text-lg font-semibold">Paparan TNA: {item.id}</h3>
+          <button onClick={onClose} className="text-gray-600">Tutup</button>
+        </div>
+        <div className="mt-3 space-y-2">
+          <div><span className="font-medium">Pegawai:</span> {item.submittedBy.name} ({item.submittedBy.role})</div>
+          <div><span className="font-medium">Jawatan:</span> {item.position}</div>
+          <div><span className="font-medium">Bahagian:</span> {item.division}</div>
+          <div className="mt-2">
+            <h4 className="font-medium">Kompetensi</h4>
+            <ul className="mt-1">
+              {item.competencies.map((c, i) => (
+                <li key={i}>{c.name} — {c.need}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="mt-2"><h4 className="font-medium">Catatan</h4><p>{item.otherNeeds || '- Tiada -'}</p></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useStorage('tna_user', null);
+  const [tnaList, setTnaList] = useStorage('tna_list', []);
+  const [selected, setSelected] = useState(null);
+  const [viewing, setViewing] = useState(null);
+
+  useEffect(() => {
+    // seed sample if empty
+    if (tnaList.length === 0) {
+      const demo = {
+        id: uid(),
+        submittedBy: { id: 'demo1', name: 'Mohammad Mahizzun', role: 'pegawai' },
+        position: 'Penolong Jurutera Awam',
+        division: 'Unit Pembangunan Modal Insan',
+        competencies: sampleCompetencies.map((c) => ({ name: c, need: 1 })),
+        otherNeeds: 'Perlu bimbingan subjek JA5',
+        status: 'Draf',
+        createdAt: new Date().toISOString(),
+        log: [],
+      };
+      setTnaList([demo]);
+    }
+  }, []);
+
+  function handleSubmitTNA(payload) {
+    setTnaList([payload, ...tnaList]);
+    alert('TNA berjaya dihantar (disimpan sebagai rekod).');
+  }
+
+  function handleUpdate(updated) {
+    const copy = tnaList.map((t) => (t.id === updated.id ? updated : t));
+    setTnaList(copy);
+    setSelected(updated);
+  }
+
+  function exportCSV(items) {
+    if (!items || items.length === 0) return alert('Tiada data untuk dieksport');
+    const headers = ['id', 'pegawai', 'role', 'jawatan', 'bahagian', 'status', 'createdAt', 'otherNeeds'];
+    const rows = items.map((it) => [
+      it.id,
+      it.submittedBy.name,
+      it.submittedBy.role,
+      it.position,
+      it.division,
+      it.status,
+      it.createdAt,
+      `"${(it.otherNeeds||'').replace(/\"/g, "'")}"`,
+    ]);
+    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tna_export_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-6">
+      <div className="max-w-6xl mx-auto">
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold">Sistem Digital TNA - JPS</h1>
+            <div className="text-sm text-gray-600">Ujian prototaip: borang, papan pemuka, kawalan admin & eksport CSV</div>
+          </div>
+          <div className="flex items-center gap-3">
+            {user ? (
+              <>
+                <div className="text-sm">{user.name} • <span className="font-medium">{user.role}</span></div>
+                <button className="px-3 py-1 border rounded" onClick={() => { setUser(null); }}>Log Keluar</button>
+              </>
+            ) : null}
+          </div>
+        </header>
+
+        {!user ? (
+          <Login onLogin={(u) => setUser(u)} />
+        ) : (
+          <main>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+              <div className="lg:col-span-2">
+                <TNAForm user={user} onSubmit={handleSubmitTNA} />
+                <TNAList items={tnaList} onView={(it) => setViewing(it)} onExport={exportCSV} />
+              </div>
+              <aside>
+                <div className="bg-white p-4 rounded-2xl shadow">
+                  <h3 className="font-semibold">Ringkasan</h3>
+                  <div className="mt-2 text-sm">
+                    <div>Jumlah TNA: <span className="font-medium">{tnaList.length}</span></div>
+                    <div>Dalam status Draf: <span className="font-medium">{tnaList.filter(t => t.status==='Draf').length}</span></div>
+                    <div>Diluluskan: <span className="font-medium">{tnaList.filter(t => t.status==='Diluluskan').length}</span></div>
+                  </div>
+                </div>
+
+                {user.role === 'admin' && (
+                  <div className="mt-4">
+                    <div className="bg-white p-4 rounded-2xl shadow">
+                      <h3 className="font-semibold">Panel Admin</h3>
+                      <p className="text-sm text-gray-600">Pilih satu rekod untuk lihat dan lulus/tolak</p>
+                      <div className="mt-3">
+                        <select className="w-full p-2 border rounded" onChange={(e) => setSelected(tnaList.find(x => x.id === e.target.value) || null)}>
+                          <option value="">-- Pilih rekod --</option>
+                          {tnaList.map(t => (
+                            <option key={t.id} value={t.id}>{t.id} • {t.submittedBy.name} • {t.status}</option>
+                          ))}
+                        </select>
+                        <AdminPanel item={selected} onUpdate={handleUpdate} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </aside>
+            </div>
+          </main>
+        )}
+
+        <ViewModal item={viewing} onClose={() => setViewing(null)} />
+
+        <footer className="mt-8 text-sm text-gray-500">
+          Dibina untuk prototaip TNA — sesuaikan integrasi (LDAP, SSO, DB) mengikut keperluan jabatan.
+        </footer>
+      </div>
+    </div>
+  );
+}
